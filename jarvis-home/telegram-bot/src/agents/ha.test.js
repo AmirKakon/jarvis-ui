@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseExcludes, parseResolution, serviceFor, _internal } from './ha.js';
+import { parseExcludes, parseResolution, serviceFor, getHomeSummary, _internal } from './ha.js';
 
 const { buildEntityList } = _internal;
 
@@ -54,4 +54,13 @@ test('serviceFor never lets "off" or "toggle" run a scene or script that does so
     assert.equal(service ?? null, expected, name);
     if (expected === null) assert.match(error, /can't turn anything off/, name);
   }
+});
+
+test('home summary ignores Mova vacuum entities', async () => {
+  const res = await getHomeSummary([
+    { entity_id: 'light.bedroom_light', state: 'on', attributes: { friendly_name: 'Bedroom Light' } },
+    { entity_id: 'switch.mova_e30_ultra_child_lock', state: 'on', attributes: { friendly_name: 'Mova Child Lock' } },
+    { entity_id: 'switch.mova_e30_ultra_dnd', state: 'unavailable', attributes: {} },
+  ]);
+  assert.deepEqual(res, { ok: true, onByDomain: { light: 1 }, onNames: ['Bedroom Light'], unavailable: 0 });
 });

@@ -51,6 +51,8 @@ export async function getStates() {
   return fetchHA('states');
 }
 
+const MOVA_ENTITY = /^[a-z_]+\.mova_/;
+
 /**
  * Summarise the state of controllable Home Assistant devices.
  * Returns counts of what's on, names of active lights/switches, and any
@@ -72,6 +74,8 @@ export async function getHomeSummary(states = null) {
   for (const s of data) {
     const domain = s.entity_id.split('.')[0];
     if (!['light', 'switch', 'fan', 'cover', 'climate', 'media_player'].includes(domain)) continue;
+    // Mova vacuum settings switches are clutter here; the briefing's Vacuum section covers the vacuum
+    if (MOVA_ENTITY.test(s.entity_id)) continue;
 
     if (s.state === 'unavailable' || s.state === 'unknown') {
       unavailable++;
