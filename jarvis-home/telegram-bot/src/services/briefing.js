@@ -69,12 +69,13 @@ function buildHomeFromSummary(home) {
 }
 
 const VACUUM = {
+  status: 'sensor.mova_e30_ultra_status',
   error: 'sensor.mova_e30_ultra_error',
   problem: 'binary_sensor.mova_e30_ultra_problem',
   lowWater: 'sensor.mova_e30_ultra_low_water_warning',
 };
 
-// unavailable/unknown just means the vacuum is offline — not a fault worth a section
+// unavailable/unknown just means the vacuum is offline — reported on the status line, not as a fault
 const NO_READING = new Set(['unavailable', 'unknown']);
 
 function faultText(f) {
@@ -84,13 +85,19 @@ function faultText(f) {
 }
 
 /**
- * Mova E30 Ultra issues from Home Assistant states (read-only).
- * Returns Telegram HTML lines, or null when everything is normal so the briefing stays clean.
+ * Mova E30 Ultra from Home Assistant states (read-only): one connectivity line,
+ * plus extra lines only for an error/problem or a low-water warning.
+ * Returns Telegram HTML lines, or null when HA states are unavailable.
  */
 export function buildVacuumSection(states) {
   if (!Array.isArray(states)) return null;
   const byId = new Map(states.map((s) => [s.entity_id, s]));
   const lines = [];
+
+  const status = byId.get(VACUUM.status);
+  lines.push(status && !NO_READING.has(status.state)
+    ? '   Vacuum: connected ✅'
+    : '   ⚠️ Vacuum: unavailable');
 
   const err = byId.get(VACUUM.error);
   if (err && err.state !== 'no_error' && !NO_READING.has(err.state)) {
@@ -112,7 +119,7 @@ export function buildVacuumSection(states) {
     lines.push(`   💧 Low water: ${escapeHtml(water.state.replace(/_/g, ' '))}`);
   }
 
-  return lines.length ? lines.join('\n') : null;
+  return lines.join('\n');
 }
 
 async function buildRemindersSection(chatId) {
