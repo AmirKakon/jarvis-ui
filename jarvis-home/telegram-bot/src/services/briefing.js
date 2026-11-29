@@ -68,6 +68,53 @@ function buildHomeFromSummary(home) {
   return lines.join('\n');
 }
 
+const VACUUM = {
+  error: 'sensor.mova_e30_ultra_error',
+  problem: 'binary_sensor.mova_e30_ultra_problem',
+  lowWater: 'sensor.mova_e30_ultra_low_water_warning',
+};
+
+// unavailable/unknown just means the vacuum is offline — not a fault worth a section
+const NO_READING = new Set(['unavailable', 'unknown']);
+
+function faultText(f) {
+  if (f == null) return '';
+  if (typeof f !== 'object') return String(f);
+  return String(f.description || f.name || f.message || f.code || JSON.stringify(f));
+}
+
+/**
+ * Mova E30 Ultra issues from Home Assistant states (read-only).
+ * Returns Telegram HTML lines, or null when everything is normal so the briefing stays clean.
+ */
+export function buildVacuumSection(states) {
+  if (!Array.isArray(states)) return null;
+  const byId = new Map(states.map((s) => [s.entity_id, s]));
+  const lines = [];
+
+  const err = byId.get(VACUUM.error);
+  if (err && err.state !== 'no_error' && !NO_READING.has(err.state)) {
+    const desc = err.attributes?.description || err.state;
+    lines.push(`   ⚠️ Error: ${escapeHtml(String(desc))}`);
+    const faults = (Array.isArray(err.attributes?.faults) ? err.attributes.faults : [])
+      .map(faultText).filter(Boolean);
+    if (faults.length) lines.push(`   <i>Faults: ${escapeHtml(faults.join(', '))}</i>`);
+  }
+
+  const problem = byId.get(VACUUM.problem);
+  if (problem && problem.state === 'on') {
+    const code = problem.attributes?.type || problem.attributes?.code;
+    lines.push(`   ⚠️ Problem reported${code ? `: ${escapeHtml(String(code))}` : ''}`);
+  }
+
+  const water = byId.get(VACUUM.lowWater);
+  if (water && water.state !== 'no_warning' && !NO_READING.has(water.state)) {
+    lines.push(`   💧 Low water: ${escapeHtml(water.state.replace(/_/g, ' '))}`);
+  }
+
+  return lines.length ? lines.join('\n') : null;
+}
+
 async function buildRemindersSection(chatId) {
   const res = await getTodayReminders(chatId);
   if (!res.ok || !res.items.length) return null;
@@ -98,6 +145,9 @@ export async function buildBriefing(chatId) {
     getHomeSummary(states).then(buildHomeFromSummary).catch(() => null),
     buildHealthSection().catch(() => ''),
   ]);
+
+  let vacuum = null;
+  try { vacuum = buildVacuumSection(states); } catch { /* best-effort */ }
 
   const lines = [];
   lines.push(`☀️ <b>${greeting()}, Sir.</b>`);
@@ -143,6 +193,12 @@ export async function buildBriefing(chatId) {
     lines.push('');
     lines.push('<b>Home</b>');
     lines.push(home);
+  }
+
+  if (vacuum) {
+    lines.push('');
+    lines.push('<b>Vacuum</b>');
+    lines.push(vacuum);
   }
 
   if (health) {
