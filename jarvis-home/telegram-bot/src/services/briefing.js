@@ -196,16 +196,12 @@ export async function buildBriefing(chatId) {
     lines.push(garmin.text);
   }
 
-  if (home) {
+  // Vacuum status and fault lines render under Home, even when the HA summary itself failed
+  const homeBody = [home, vacuum].filter(Boolean).join('\n');
+  if (homeBody) {
     lines.push('');
     lines.push('<b>Home</b>');
-    lines.push(home);
-  }
-
-  if (vacuum) {
-    lines.push('');
-    lines.push('<b>Vacuum</b>');
-    lines.push(vacuum);
+    lines.push(homeBody);
   }
 
   if (health) {
