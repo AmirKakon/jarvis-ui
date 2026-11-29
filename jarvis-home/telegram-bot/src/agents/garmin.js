@@ -28,8 +28,10 @@ function fmtDuration(minutes) {
 
 function detectPrefix(states) {
   if (process.env.GARMIN_PREFIX) return process.env.GARMIN_PREFIX;
-  const bb = states.find((s) => /^sensor\.garmin_connect_.*_body_battery$/.test(s.entity_id));
-  if (bb) return bb.entity_id.replace(/body_battery$/, '');
+  // HA names entities after the device, e.g. sensor.garmin_forerunner_255_body_battery,
+  // so anchor on a known metric rather than the integration name.
+  const anchor = states.find((s) => /^sensor\.garmin_.*_(body_battery|sleep_score)$/.test(s.entity_id));
+  if (anchor) return anchor.entity_id.replace(/(body_battery|sleep_score)$/, '');
   const any = states.find((s) => s.entity_id.startsWith('sensor.garmin_connect_'));
   if (any) {
     // strip trailing metric name — fall back to integration prefix
