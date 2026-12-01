@@ -8,8 +8,8 @@ function isToolResult(type) {
 }
 
 function extractResponseContent(data) {
-  const blocks = data.content || [];
-  const lastToolIdx = blocks.findLastIndex((b) => isToolResult(b.type));
+  const blocks = Array.isArray(data?.content) ? data.content : [];
+  const lastToolIdx = blocks.findLastIndex((b) => isToolResult(b?.type));
   const hasToolResults = lastToolIdx >= 0;
 
   const textParts = [];
@@ -17,12 +17,12 @@ function extractResponseContent(data) {
 
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i];
-    if (block.type !== 'text') continue;
+    if (block?.type !== 'text') continue;
     if (hasToolResults && i <= lastToolIdx) continue;
 
-    textParts.push(block.text);
-    for (const cite of (block.citations || [])) {
-      if (cite.url && !sources.has(cite.url)) {
+    textParts.push(block.text || '');
+    for (const cite of (Array.isArray(block.citations) ? block.citations : [])) {
+      if (cite?.url && !sources.has(cite.url)) {
         sources.set(cite.url, cite.title || cite.url);
       }
     }

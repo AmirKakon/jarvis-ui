@@ -74,12 +74,21 @@ function buildTools(dynamic) {
 
 // Pull any base64 images out of code-execution result blocks. Tolerant of the
 // block-type name changing across code_execution versions.
+// Note: on *_code_execution_tool_result blocks `content` is an OBJECT
+// ({ type: '..._result', stdout, stderr, return_code, content: [...] }), not
+// an array — iterating it directly throws "object is not iterable".
+function codeResultItems(content) {
+  if (Array.isArray(content)) return content;
+  if (Array.isArray(content?.content)) return content.content;
+  return [];
+}
+
 function extractCodeImages(data) {
   const images = [];
-  for (const block of (data.content || [])) {
-    if (!/code_execution/.test(block.type || '')) continue;
-    for (const item of (block.content || [])) {
-      if (item.type === 'image' && item.source?.type === 'base64') {
+  for (const block of (Array.isArray(data?.content) ? data.content : [])) {
+    if (!/code_execution/.test(block?.type || '')) continue;
+    for (const item of codeResultItems(block.content)) {
+      if (item?.type === 'image' && item.source?.type === 'base64') {
         images.push({ base64: item.source.data, mediaType: item.source.media_type || 'image/png' });
       }
     }
@@ -131,6 +140,10 @@ export async function runResearch(query) {
     const images = extractCodeImages(data);
     return { ok: !!text, output: text || 'No results found.', sources, images };
   } catch (err) {
-    return { ok: false, output: err.message, sources: [], images: [] };
+    console.error('[research] failed:', err?.stack || err);
+    const reason = err?.name === 'TimeoutError'
+      ? 'the research request timed out'
+      : err?.message || String(err);
+    return { ok: false, output: `${reason}. Try /search for a quick lookup, Sir.`, sources: [], images: [] };
   }
 }
