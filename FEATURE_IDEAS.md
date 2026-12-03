@@ -229,6 +229,53 @@ Browse [agentskills.co.il/he/skills](https://agentskills.co.il/he/skills) (Hebre
      - Untested: phone alarm via HA Companion `command_activity` + `android.intent.action.SET_ALARM` on Samsung Clock (format of `intent_extras`, duplicate alarms).
 4. interactive troubleshooting flows — ✅ _shipped._ Cron alerts now carry contextual inline buttons. `notify.sh` gained generic action-button support (`restart-service`, `restart-user-service`, `logs-service`, `logs-user-service`, `restart-container`, `logs-container`, `block-ip`); `service-monitor.sh` attaches restart/logs buttons for each failed service + exited/unhealthy container, and `ssh-monitor.sh` attaches a block button for the top offending IPs. `commands/troubleshoot.js` (wired as `ts:` callbacks) handles service restart/logs in both system + user scope and IP-blocking via ufw with a confirm step; container actions reuse the existing `d:r:`/`d:l:` docker callbacks. All inputs are strictly validated (systemd unit charset, IPv4 octets) to prevent injection.
 
+### Proactive JARVIS (messages it starts)
+
+_Idea (2026-12-02): JARVIS messages the user without being asked: a calendar heads-up, a reminder about something discussed earlier, or a follow-up when a conversation was left hanging (the way Instinct does). The reminder poller, schedulers and idle-session sweep already exist, so this is mostly a policy layer on top._
+
+Trigger sources, each yielding `{ chatId, text, dedupeKey, dueAt }`:
+1. **Calendar heads-up** — upcoming events ~30 min before start (lead time per type). When the event has a location and a bus or travel ETA is known, add a leave-by time. Overlaps Integrations #6 (GCal-triggered nudges).
+2. **Follow-ups from past conversations** — when `summarizeOnce` runs, extract dated commitments ("call Eitan Thursday", "check the boiler next week") into a `follow_ups` table (`chat_id`, `text`, `due_at`, `source_session_id`, `status`) and fire them from the scheduler.
+3. **Unanswered-thread nudge** — when the last message in a session is from JARVIS and the user has not replied for N minutes (e.g. 2 h in daytime), a cheap Haiku check decides whether JARVIS left something open (a question or a promised follow-up). If so, send one short nudge quoting it; otherwise stay silent. At most one nudge per thread.
+4. **Event-driven** — HA events (gate opened while nobody is home, doorbell, leaving home with the AC still on) → message with action buttons. Overlaps Home Assistant backlog #5.
+
+Shared policy, so features don't spam:
+- Quiet hours in Asia/Jerusalem (e.g. 23:00–07:00), and full silence over Shabbat and Chag using `agents/shabbat.js`. Urgent items can override quiet hours, and only if explicitly marked urgent.
+- Daily budget (e.g. max 5 unsolicited messages a day) and a per-thread cooldown.
+- Every proactive message is saved as an assistant message in its session, so a reply has context. This is the same fix used for interrupted jobs.
+- Buttons on each message: ✅ Done · 😴 Later · 🔕 Mute this kind. Mute writes a `proactive_prefs` row.
+- Dedupe by `dedupeKey` (e.g. `event:<id>:30min`) in a `proactive_sent` table, so a restart doesn't resend.
+- Kill switch `PROACTIVE_ENABLED`, off by default until trialled.
+
+Implementation sketch: one `services/proactive.js` with a `sources` array and a 60 s tick, following the `reminder-scheduler.js` pattern. Start with sources 1 and 2 only, which need no extra model call. Add 3 once the policy is proven. Open question: whether proactive messages should also be spoken on Alexa, via the identity map.
+
+### Exposure: JARVIS as an MCP server (research, 2026-12-02)
+
+_Idea: run JARVIS as an MCP server, so any MCP host (Claude Code, Claude Desktop, Cursor, the Agent SDK, other agents) can use the same brain, memory and home tools instead of each harness reimplementing them. JARVIS already consumes MCP (QRganize, RecipeRack) and `@modelcontextprotocol/sdk` is in the tree, so no new dependency is needed._
+
+Options:
+- **A. MCP server over Streamable HTTP**, mounted on the existing HTTP server at `/mcp` with the same bearer token. Start with `ask` (full `askCore`, session key `mcp:<client>`), then narrow read-only tools (`reminders_list`, `calendar_list`, `ha_state`, `bus_next`).
+- **B. REST + OpenAPI.** `POST /ask` already exists; an OpenAPI spec would let any agent call it. Works, but there is no tool discovery.
+- **C. OpenAI-compatible shim.** Already exists (`/v1/chat/completions`) but advertises no tools. Good for chat clients, not for agents.
+- **D. CLI over SSH** (`ssh jarvis jarvis ask "…"`). Trivial, and works from any harness that can run shell, but only on machines with SSH keys.
+- **E. A2A protocol.** Agent-to-agent standard, but host support is thin and there is no obvious client yet.
+
+Pros of A:
+- Harness-agnostic: one server, many clients. A new harness costs config, not code.
+- Tool discovery and schemas come from MCP. They can reuse the definitions in `front-tools.js`.
+- Reuses the existing transport, token and `askCore`, plus identity mapping, so a conversation started in Claude Code can continue on Telegram or the Echo.
+- No new dependency.
+
+Cons and risks:
+- **Blast radius.** Any connected host that can drive HA reaches the gate, the lights and the self-dev/deploy path. Expose read-only tools first, put a per-tool scope on anything that changes state, and never expose `selfdev`, `deploy`, the gate, or a raw shell over MCP.
+- **Auth.** As far as I know, hosted connectors (claude.ai) expect OAuth, while local clients such as Claude Code can send a static header. Keep it on Tailscale, not the public DuckDNS port. Verify this before building.
+- **Double brain cost.** If the host has its own model, calling `ask` runs JARVIS's router and Haiku/Opus behind it too. Structured read-only tools avoid that.
+- **Transport state.** Streamable HTTP sessions live in memory, so a restart drops MCP sessions. Session restore fixed conversations, not MCP transport state.
+- **Slow work.** `/deep` and delegated jobs take minutes, and MCP clients time out. Expose job tools (`job_start` / `job_status`) instead of blocking.
+- **Maintenance.** Every tool becomes a public contract. Keep the surface small.
+
+Recommendation: build A with three tools first (`ask`, `reminders_list`, `calendar_list`) plus the job pair. Test from Claude Code over Tailscale. Add write tools only behind a confirm step (a Telegram approval button). The read-only slice is a small change.
+
 ### Infrastructure
 
 1. backup verification + cloud sync — test restore integrity, sync to B2/S3
