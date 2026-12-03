@@ -12,6 +12,7 @@
 
 import { haikuModel, quickCallOptions } from '../models.js';
 import { responseText } from './shared.js';
+import { createMessage } from '../anthropic.js';
 
 const DEFAULT_JELLYFIN_URL = 'http://localhost:20002';
 
@@ -205,14 +206,11 @@ async function classify(question) {
   if (!apiKey) return heuristicClassify(question);
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 256,
-        system: `You classify a Jellyfin media request. Return ONLY JSON:
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 256,
+      system: `You classify a Jellyfin media request. Return ONLY JSON:
 {"intent": "search"|"recent"|"resume"|"nextup"|"recommend"|"nowplaying"|"libraries"|"scan",
  "searchTerm": string or null,
  "genres": array of genre names (e.g. ["Comedy"]) or [],
@@ -223,10 +221,8 @@ Guidance:
 - "recommend": open-ended "what should I watch" — include "genres"/"itemType" if the user specified them (e.g. "comedy tv shows" → genres ["Comedy"], itemType "Series").
 - Use Jellyfin-style genre names (Comedy, Drama, Action, Sci-Fi, Documentary, Horror, Thriller, Romance, Animation, Family, etc.).
 - itemType: "Series" for TV shows/series, "Movie" for films, null if unspecified.`,
-        messages: [{ role: 'user', content: question }],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
+      messages: [{ role: 'user', content: question }],
+    }, { apiKey, timeoutMs: 15_000 });
     if (res.ok) {
       const data = await res.json();
       const text = responseText(data).replace(/```json\s*|```/g, '').trim();
@@ -254,18 +250,13 @@ async function summarise(question, payload) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return null;
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 700,
-        system: CONCIERGE_SYSTEM,
-        messages: [{ role: 'user', content: `Request: ${question}\n\nLibrary data (JSON):\n${JSON.stringify(payload)}` }],
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 700,
+      system: CONCIERGE_SYSTEM,
+      messages: [{ role: 'user', content: `Request: ${question}\n\nLibrary data (JSON):\n${JSON.stringify(payload)}` }],
+    }, { apiKey, timeoutMs: 30_000 });
     if (!res.ok) return null;
     const data = await res.json();
     return (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('').trim() || null;

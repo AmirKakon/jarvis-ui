@@ -29,6 +29,7 @@ import { hasTiming } from './agents/schedule-spec.js';
 import { createEvent, createEventFromSpec, listEvents, listEventsBetween } from './agents/calendar.js';
 import { clockContext } from './utils.js';
 import { resolveIdentity } from './identity.js';
+import { createMessage } from './anthropic.js';
 
 const SESSION_GAP_MS = 30 * 60 * 1000; // 30 minutes
 
@@ -279,24 +280,15 @@ async function runFrontModel(systemPrompt, userMessage, tools) {
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (anthropicKey) {
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': anthropicKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model: frontModel(),
-          ...quickCallOptions(frontModel()),
-          max_tokens: 1024,
-          system: systemPrompt,
-          tools,
-          tool_choice: { type: 'auto' },
-          messages: [{ role: 'user', content: userMessage }],
-        }),
-        signal: AbortSignal.timeout(30_000),
-      });
+      const res = await createMessage({
+        model: frontModel(),
+        ...quickCallOptions(frontModel()),
+        max_tokens: 1024,
+        system: systemPrompt,
+        tools,
+        tool_choice: { type: 'auto' },
+        messages: [{ role: 'user', content: userMessage }],
+      }, { apiKey: anthropicKey, timeoutMs: 30_000 });
       if (res.ok) {
         const { actions, text } = fromAnthropic(await res.json());
         if (actions.length || text) {

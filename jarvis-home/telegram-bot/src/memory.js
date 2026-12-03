@@ -17,6 +17,7 @@
 import pg from 'pg';
 import { haikuModel, openaiSmallModel, quickCallOptions } from './models.js';
 import { responseText } from './agents/shared.js';
+import { createMessage } from './anthropic.js';
 
 const { Pool } = pg;
 
@@ -342,21 +343,12 @@ async function runSmallModel(prompt) {
   const anthropicKey = process.env.ANTHROPIC_API_KEY;
   if (!anthropicKey) return null;
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': anthropicKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 500,
-        messages: [{ role: 'user', content: prompt }],
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 500,
+      messages: [{ role: 'user', content: prompt }],
+    }, { apiKey: anthropicKey, timeoutMs: 60_000 });
     if (res.ok) return responseText(await res.json()) || null;
     console.error(`[memory] Anthropic fallback error: ${res.status} ${(await res.text()).slice(0, 200)}`);
   } catch (err) {

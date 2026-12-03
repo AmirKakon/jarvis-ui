@@ -1,5 +1,6 @@
 import { extractResponseContent } from './shared.js';
 import { researchModel } from '../models.js';
+import { createMessage } from '../anthropic.js';
 
 // Deep-research agent: a capable model (Sonnet by default) with the full
 // server-tool set, chaining web search -> web fetch -> code execution
@@ -105,22 +106,13 @@ export async function runResearch(query) {
   console.log(`[research] model=${model} dynamicFilter=${dynamic}`);
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model,
-        max_tokens: 16000,
-        system: RESEARCH_SYSTEM,
-        messages: [{ role: 'user', content: query }],
-        tools: buildTools(dynamic),
-      }),
-      signal: AbortSignal.timeout(240_000),
-    });
+    const res = await createMessage({
+      model,
+      max_tokens: 16000,
+      system: RESEARCH_SYSTEM,
+      messages: [{ role: 'user', content: query }],
+      tools: buildTools(dynamic),
+    }, { apiKey, timeoutMs: 240_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');

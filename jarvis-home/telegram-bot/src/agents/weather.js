@@ -1,5 +1,6 @@
 import { fetchHA } from './ha.js';
 import { haikuModel, quickCallOptions } from '../models.js';
+import { createMessage } from '../anthropic.js';
 
 // Home Assistant standard weather conditions → emoji
 const CONDITION_EMOJI = {
@@ -251,25 +252,16 @@ export async function runWeatherQuery(question) {
   });
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 512,
-        system: WEATHER_QUERY_SYSTEM,
-        messages: [{
-          role: 'user',
-          content: `Weather data (JSON):\n${context}\n\nQuestion: ${q}`,
-        }],
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 512,
+      system: WEATHER_QUERY_SYSTEM,
+      messages: [{
+        role: 'user',
+        content: `Weather data (JSON):\n${context}\n\nQuestion: ${q}`,
+      }],
+    }, { apiKey, timeoutMs: 30_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');

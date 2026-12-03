@@ -1,5 +1,6 @@
 import { extractResponseContent } from './shared.js';
 import { haikuModel, quickCallOptions } from '../models.js';
+import { createMessage } from '../anthropic.js';
 
 export async function runWebFetch(url, question) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
@@ -10,28 +11,19 @@ export async function runWebFetch(url, question) {
       ? `Fetch and read ${url}, then answer: ${question}`
       : `Fetch and read ${url}, then summarise the key content.`;
 
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 1024,
-        system: 'You are a concise research assistant. Read the fetched content and answer the question or provide a summary. Cite sources. Use British English.',
-        messages: [{ role: 'user', content: prompt }],
-        tools: [{
-          type: 'web_fetch_20250910',
-          name: 'web_fetch',
-          max_uses: 3,
-          max_content_tokens: 20000,
-        }],
-      }),
-      signal: AbortSignal.timeout(45_000),
-    });
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 1024,
+      system: 'You are a concise research assistant. Read the fetched content and answer the question or provide a summary. Cite sources. Use British English.',
+      messages: [{ role: 'user', content: prompt }],
+      tools: [{
+        type: 'web_fetch_20250910',
+        name: 'web_fetch',
+        max_uses: 3,
+        max_content_tokens: 20000,
+      }],
+    }, { apiKey, timeoutMs: 45_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');

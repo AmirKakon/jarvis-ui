@@ -5,6 +5,7 @@ import { haikuModel, quickCallOptions } from '../models.js';
 import { responseText } from './shared.js';
 import { nowJerusalemISO, insertReminder } from './remind.js';
 import { buildEvent, resolveDateRange } from './schedule-spec.js';
+import { createMessage } from '../anthropic.js';
 
 const TZ = 'Asia/Jerusalem';
 const DEFAULT_EVENT_DURATION_MIN = 60;
@@ -163,18 +164,11 @@ async function parseEventWithHaiku(userMessage) {
   const isoNow = nowJerusalemISO();
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 448,
-        system: `You parse calendar event / meeting requests into structured JSON.
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 448,
+      system: `You parse calendar event / meeting requests into structured JSON.
 
 CURRENT TIME: ${isoNow}
 
@@ -205,10 +199,8 @@ Examples:
 - "dentist appointment Friday 10am for 30 min at Clinic X" → summary "Dentist appointment", start Friday 10:00, duration_min 30, location "Clinic X"
 - "lunch 1-2pm" → summary "Lunch", start today 13:00, duration_min 60
 - "standup every Monday at 9" → summary "Standup", start next Monday 09:00, duration_min 60, recurrence "weekly:1:09:00"`,
-        messages: [{ role: 'user', content: userMessage }],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
+      messages: [{ role: 'user', content: userMessage }],
+    }, { apiKey, timeoutMs: 15_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
@@ -340,28 +332,19 @@ async function resolveRange(text) {
 
   try {
     const isoNow = nowJerusalemISO();
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 256,
-        system: `You resolve a calendar date-range query to JSON. CURRENT TIME: ${isoNow}.
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 256,
+      system: `You resolve a calendar date-range query to JSON. CURRENT TIME: ${isoNow}.
 Return ONLY: {"start_date":"YYYY-MM-DD","end_date":"YYYY-MM-DD","label":"short human label"}
 - end_date is EXCLUSIVE (the day after the last day you want to include).
 - "today" → start=today, end=tomorrow. "tomorrow" → start=tomorrow, end=day after.
 - "this week" → today through the coming Sunday (end = next Monday). "next week" → the following Mon..Sun.
 - A weekday name ("friday") → the next occurrence of that day (start=that day, end=next day).
 - If unclear, use today through today+7.`,
-        messages: [{ role: 'user', content: q }],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
+      messages: [{ role: 'user', content: q }],
+    }, { apiKey, timeoutMs: 15_000 });
     if (!res.ok) return fallback;
     const data = await res.json();
     const raw = responseText(data);

@@ -1,6 +1,7 @@
 import { escapeHtml, truncate, mdToHtml } from '../utils.js';
 import { extractResponseContent } from '../agents/shared.js';
 import { haikuModel, quickCallOptions } from '../models.js';
+import { createMessage } from '../anthropic.js';
 
 const SEARCH_SYSTEM = `You are a web search assistant. Search for the user's query and provide a clear, concise answer based on the search results. Always cite your sources. Be brief but comprehensive. Use British English.`;
 
@@ -22,37 +23,28 @@ export async function searchCommand(ctx) {
   const placeholder = await ctx.replyWithHTML('🔍 <i>Searching...</i>');
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 1024,
-        system: SEARCH_SYSTEM,
-        messages: [{ role: 'user', content: query }],
-        tools: [{
-          type: 'web_search_20250305',
-          name: 'web_search',
-          max_uses: 5,
-          // Haiku 4.5 doesn't support programmatic tool calling (dynamic filtering),
-          // so web search must be called directly or the API returns a 400.
-          allowed_callers: ['direct'],
-          user_location: {
-            // Israel ('IL') is not a supported web_search country code — omit it.
-            // city + timezone still localise results (at least one field is required).
-            type: 'approximate',
-            city: 'Netanya',
-            timezone: 'Asia/Jerusalem',
-          },
-        }],
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 1024,
+      system: SEARCH_SYSTEM,
+      messages: [{ role: 'user', content: query }],
+      tools: [{
+        type: 'web_search_20250305',
+        name: 'web_search',
+        max_uses: 5,
+        // Haiku 4.5 doesn't support programmatic tool calling (dynamic filtering),
+        // so web search must be called directly or the API returns a 400.
+        allowed_callers: ['direct'],
+        user_location: {
+          // Israel ('IL') is not a supported web_search country code — omit it.
+          // city + timezone still localise results (at least one field is required).
+          type: 'approximate',
+          city: 'Netanya',
+          timezone: 'Asia/Jerusalem',
+        },
+      }],
+    }, { apiKey, timeoutMs: 60_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');

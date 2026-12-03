@@ -1,6 +1,7 @@
 import { getMcpTools, callMcpTool } from '../services/mcp-client.js';
 import { mcpSimpleModel, mcpComplexModel, quickCallOptions } from '../models.js';
 import { clockContext, nowJerusalem, todayJerusalemISO } from '../utils.js';
+import { createMessage } from '../anthropic.js';
 
 // MCP tool-use agent: runs a short tool-calling loop over every tool exposed by
 // the connected MCP servers (see services/mcp-client.js). The front router hands
@@ -80,23 +81,14 @@ export async function runMcpAgent(task, { complex = false, include, localTools =
   for (let i = 0; i < maxIterations; i++) {
     let data;
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify({
-          model,
-          ...quickCallOptions(model),
-          max_tokens: 8192,
-          system: system || mcpSystemPrompt(),
-          tools,
-          messages,
-        }),
-        signal: AbortSignal.timeout(roundTimeout),
-      });
+      const res = await createMessage({
+        model,
+        ...quickCallOptions(model),
+        max_tokens: 8192,
+        system: system || mcpSystemPrompt(),
+        tools,
+        messages,
+      }, { apiKey, timeoutMs: roundTimeout });
 
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');

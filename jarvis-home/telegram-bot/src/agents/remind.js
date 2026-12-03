@@ -3,6 +3,7 @@ import { createCalendarEvent } from '../services/calendar-sync.js';
 import { haikuModel, quickCallOptions } from '../models.js';
 import { responseText } from './shared.js';
 import { buildReminder, nextOccurrence } from './schedule-spec.js';
+import { createMessage } from '../anthropic.js';
 const { Pool } = pg;
 
 const TZ = 'Asia/Jerusalem';
@@ -97,18 +98,11 @@ async function parseWithHaiku(userMessage) {
   const isoNow = nowJerusalemISO();
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 384,
-        system: `You parse reminder requests into structured JSON.
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 384,
+      system: `You parse reminder requests into structured JSON.
 
 CURRENT TIME: ${isoNow}
 
@@ -145,10 +139,8 @@ Examples:
 - "every hour at :30" → fire_at = next :30, recurrence = "hourly:30"
 - "every Monday at 9" → fire_at = next Monday 09:00, recurrence = "weekly:1:09:00"
 - "every day at 8:30" → fire_at = next 08:30, recurrence = "daily:08:30"`,
-        messages: [{ role: 'user', content: userMessage }],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
+      messages: [{ role: 'user', content: userMessage }],
+    }, { apiKey, timeoutMs: 15_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');

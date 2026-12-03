@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { haikuModel, quickCallOptions } from '../models.js';
 import { responseText } from './shared.js';
+import { createMessage } from '../anthropic.js';
 
 const MEDIA_TYPES = {
   '.jpg': 'image/jpeg',
@@ -31,28 +32,19 @@ export async function describeImage(filepath, question) {
   const prompt = question || 'Describe this image in detail. If it contains text, receipts, or documents, extract all readable text and numbers.';
 
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 1024,
-        system: 'You are a concise image analyst. Describe what you see factually. For receipts, invoices, or documents, extract all text, numbers, dates, and amounts. For screenshots, describe the UI and any visible text. For photos, describe the scene. Use British English. Be thorough but not verbose.',
-        messages: [{
-          role: 'user',
-          content: [
-            { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-            { type: 'text', text: prompt },
-          ],
-        }],
-      }),
-      signal: AbortSignal.timeout(30_000),
-    });
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 1024,
+      system: 'You are a concise image analyst. Describe what you see factually. For receipts, invoices, or documents, extract all text, numbers, dates, and amounts. For screenshots, describe the UI and any visible text. For photos, describe the scene. Use British English. Be thorough but not verbose.',
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+          { type: 'text', text: prompt },
+        ],
+      }],
+    }, { apiKey, timeoutMs: 30_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');

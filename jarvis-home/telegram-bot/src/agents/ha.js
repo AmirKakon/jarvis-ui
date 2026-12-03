@@ -1,5 +1,6 @@
 import { haikuModel, quickCallOptions } from '../models.js';
 import { responseText } from './shared.js';
+import { createMessage } from '../anthropic.js';
 
 const CONTROLLABLE_DOMAINS = ['light', 'switch', 'fan', 'cover', 'climate', 'media_player', 'scene', 'script'];
 // Shown to the resolver as read-only context, e.g. input_select.livingroom_ac_mode
@@ -149,25 +150,16 @@ async function resolveEntity(command, entityList) {
 
   const context = entityList.context ? `\n\nCurrent modes (read-only, cannot be controlled):\n${entityList.context}` : '';
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-      },
-      body: JSON.stringify({
-        model: haikuModel(),
-        ...quickCallOptions(haikuModel()),
-        max_tokens: 384,
-        system: RESOLVER_PROMPT,
-        messages: [{
-          role: 'user',
-          content: `Command: "${command}"\n\nAvailable entities:\n${entityList.controllable}${context}`,
-        }],
-      }),
-      signal: AbortSignal.timeout(15_000),
-    });
+    const res = await createMessage({
+      model: haikuModel(),
+      ...quickCallOptions(haikuModel()),
+      max_tokens: 384,
+      system: RESOLVER_PROMPT,
+      messages: [{
+        role: 'user',
+        content: `Command: "${command}"\n\nAvailable entities:\n${entityList.controllable}${context}`,
+      }],
+    }, { apiKey, timeoutMs: 15_000 });
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
