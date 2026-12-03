@@ -276,6 +276,11 @@ Cons and risks:
 
 Recommendation: build A with three tools first (`ask`, `reminders_list`, `calendar_list`) plus the job pair. Test from Claude Code over Tailscale. Add write tools only behind a confirm step (a Telegram approval button). The read-only slice is a small change.
 
+**MCP Apps / MCP-UI (reference, [mcpui.dev](https://mcpui.dev), read 2026-12-03).** MCP-UI has been folded into the official **MCP Apps** standard, and the site is now a community implementation and playground for it. The idea: an MCP tool can return an interactive UI resource (a `ui://` resource linked from the tool's `_meta.ui.resourceUri`), and the host renders it in a sandboxed iframe. Packages: `@mcp-ui/server` / `@mcp-ui/client` (npm), with Python and Ruby ports; source at [idosal/mcp-ui](https://github.com/idosal/mcp-ui) (Apache 2.0).
+- **Relevance to JARVIS:** if option A ships, `ask` and the read-only tools could return small cards (the HA device panel, the Shabbat checklist, the calendar day view) instead of text, for hosts that render MCP Apps. Text stays the fallback, so Telegram and Alexa are unaffected.
+- **Also relevant to the MCP client side:** QRganize and RecipeRack could return UI resources that JARVIS would have to render, which Telegram cannot do. This is a later concern.
+- **Caveats:** hosts that support MCP Apps are not confirmed, and the site does not state a spec version or whether it is experimental. Check the spec and host support before building on it.
+
 ### Infrastructure
 
 1. backup verification + cloud sync — test restore integrity, sync to B2/S3
