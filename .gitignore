@@ -41,6 +41,10 @@ env/
 .env.local
 .env.*.local
 
+# Home Assistant Google Assistant service account key (secret)
+*service_account*.json
+*SERVICE_ACCOUNT*.json
+
 # MCP server config (contains secrets/tokens; use mcp.json.example as a template)
 mcp.json
 
