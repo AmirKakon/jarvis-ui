@@ -21,6 +21,39 @@
 - ~~Galaxy Gear S → JARVIS~~ — the watch answers Jarvis Telegram messages with free text, and starts a chat by texting yourself (Companion last-notification sensor → `homeassistant/packages/jarvis_watch.yaml` → bot `POST /telegram/say`). Live 2026-11-03 (see Voice & Multi-Surface → Galaxy Gear S).
 - ~~Voice Phase B — one conversation across surfaces~~ — `identity.js` + `JARVIS_IDENTITY_MAP` fold Telegram / Alexa / Assist / `/ask` session keys into one `user:<id>` live session; reminders and calendar requests from headless surfaces fire to the mapped Telegram chat. Live 2026-11-03 (see Voice & Multi-Surface → Unified identity).
 
+## 🧭 Direction (decided 2026-12-15)
+
+_Question: keep investing in JARVIS, switch to another harness (OpenClaw, Hermes), or expose JARVIS to Gemini so it's easier to use from the phone? Read this before picking the next feature._
+
+**Decision: don't pick one. Split JARVIS into two layers.**
+- **Capability layer (JARVIS, keep investing):** tools and memory only we have. HA rooms, the Shabbat checklist and plata, bus stops, Jellyfin, QRganize/RecipeRack, reminders in Israel time, Garmin, the gate, memory that knows us. No harness will ship these.
+- **Front end (harness, stop building it ourselves):** chat UI, speech, realtime voice, phone integration, app polish. Google, Anthropic and OpenAI do these far better than we can.
+- **The seam is MCP.** JARVIS exposes structured tools over MCP, so any harness (Gemini, the Claude app, ChatGPT, OpenClaw, Hermes, whatever is best next year) plugs in by config. The harness is swappable, JARVIS is not.
+
+**Front-end options (research 2026-12-15):**
+- **Gemini app — preferred if eligible.** Already on the phone, free tier, knows our history, does phone actions, Gmail and Google Calendar natively, built-in speech and realtime. Supports custom MCP servers ("Connected Apps"): add on the web at gemini.google.com, then it works in the Android app too. Catches:
+  - Eligibility looks **US-only**: personal account, 18+, US location, English, Keep Activity on (third-party guides; Google's table may vary by country). **Check our account first — we're in Israel.**
+  - Needs **OAuth with dynamic client registration** and a **public HTTPS URL**. Tailscale won't do, Google's servers must reach it. The nginx on 20443 covers HTTPS; OAuth is the real extra work.
+  - Remote servers only (no local stdio), which is fine for us.
+- **Claude app / ChatGPT — fallback.** Both take custom remote MCP servers on the phone. If Gemini is blocked, the same server works there.
+- **OpenClaw** (ex-Clawdbot/Moltbot) — **not switching.** Self-hosted, driven from WhatsApp/Telegram, community skills, shell access. Same kind of thing as JARVIS, not a phone assistant. Reviews: powerful, but hard setup and recurring security concerns.
+- **Hermes Agent** (Nous Research, MIT) — **not switching.** Self-hosted, writes its own skills, Markdown memory, messaging gateway (Telegram etc.). Its docs warn about supply-chain risk in third-party skills.
+- Why not switch: moving to OpenClaw or Hermes means rebuilding every integration as their skills to end up roughly where we are, and it doesn't fix the phone / voice / realtime gap. The only gain is not maintaining the harness, and ours is already built. Either can call the JARVIS MCP server later if it ever looks better.
+
+**Focus (in order):**
+1. **JARVIS MCP server with structured tools**, not only `ask` (see Exposure option A below). Reuse the schemas in `front-tools.js` so Telegram and MCP share one catalogue. Read-only first: reminders, calendar, HA state, bus, Shabbat status, Jellyfin, memory search. Writes later, behind a Telegram approval button. Never expose `selfdev`, deploy, the gate or a shell.
+2. **Memory as the portable source of truth.** `memory_search` + `remember` tools, so what we tell Gemini lands in JARVIS memory, not only Google's.
+3. **Proactive JARVIS** (section below). No harness pushes messages based on our data; this stays on Telegram.
+4. **Domain integrations nobody else has:** finance/brokers, qBittorrent, energy, expenses.
+
+**Hand off to the phone assistant (stop / don't start here):** Voice Phase C (realtime), the dedicated web app / PWA / Android app, Gmail and Google Calendar integration (Integrations #6, #7 — Gemini does these natively), setting phone alarms. The parked smart alarm gets easier: JARVIS computes the time, the phone assistant sets the alarm.
+
+**Keep as-is:** Telegram (notifications, inline buttons, background jobs — MCP clients time out on long jobs), Alexa and HA Assist for the house.
+
+**Next step:** check whether gemini.google.com → Connected Apps lets us add a custom app. That decides Gemini vs the Claude app as the phone front end. The MCP server is worth building either way.
+
+Sources: [Gemini Apps Help: custom apps](https://support.google.com/gemini/answer/17209137?hl=en&co=GENIE.Platform%3DAndroid) · [pearmcp: Gemini requirements](https://pearmcp.com/guides/gemini) · [connectorscout: MCP server to Gemini](https://connectorscout.com/guides/connect-mcp-server-to-gemini) · [GitHub PR: Gemini custom apps over OAuth](https://github.com/erp-mafia/accounted/pull/3301) · [Unite.AI OpenClaw review](https://www.unite.ai/openclaw-review/) · [MacStories on OpenClaw](https://www.macstories.net/stories/clawdbot-showed-me-what-the-future-of-personal-ai-assistants-looks-like/) · [Hermes Agent docs](https://hermes-agent.nousresearch.com/docs/) · [Better Stack Hermes guide](https://betterstack.com/community/guides/ai/hermes-agent/)
+
 ## 🔧 Planned
 
 ### Core Capabilities
@@ -81,6 +114,8 @@ Default bind is localhost; for HA on another host set `ASK_HTTP_BIND=0.0.0.0` an
    _Later:_ optional Voice PE + openWakeWord + Whisper on the same pipeline.
 2. **Phase B** — ✅ _unified `userId` + shared session shipped and live (`identity.js`, `JARVIS_IDENTITY_MAP`)._ Remaining: harden Companion as the daily phone surface.
 3. **Phase C** — wake-word-gated Realtime session with function-calling into existing agents; iOS Shortcut + Samsung/Android adapter.
+
+_2026-12-15: Phase C and the dedicated app below are on hold — the phone assistant (Gemini / Claude app) covers voice and realtime; JARVIS plugs in over MCP. See **Direction** at the top._
 
 **Dedicated JARVIS web app + Android app (later, 2026-10-18).** A first-class client instead of only Telegram: real-time voice conversation (speech-to-speech, barge-in), rich cards (HA controls, camera, Shabbat checklist, charts, Garmin/sleep), streaming replies, history + memory management, actionable push. Overlaps with HA Companion Assist (already works for one-shot voice), so the value is mainly real-time back-and-forth and richer UI.
 - **Prerequisites:** (a) ✅ **one brain** — the app talks to the Node `askCore`; the legacy Python backend + React UI were removed 2026-11-27. (b) **unified `userId` + shared memory** (Phase B) so a conversation continues across Telegram / web / phone. (c) **remote access** — the `/ask` endpoint is LAN + one shared token, not safe to embed in an app. Prefer **Tailscale** (no public exposure, sidesteps the ISP port issues hit with Alexa); alternative is HTTPS via the duckdns nginx + per-device tokens.
@@ -172,6 +207,8 @@ _Findings from a review of the HA instance (`http://192.168.68.113:8123`) — it
 5. personal app integrations — ✅ _shipped via the generic MCP client (see Done)._ **QRganize** (home inventory) and **RecipeRack** (recipes & meal planning) are live over MCP, with cross-provider orchestration. Adding more self-hosted apps is now a `~/jarvis/mcp.json` entry (HTTP `url` or local stdio `command`/`args`) — no code. _Next candidates:_ **openbus** / **routes-israel** MCP for chat (see #14; ambient buses already use curlbus HTTP); scan [Skills IL skills catalog](https://agentskills.co.il/he/skills) for more keepers (see “Skills IL catalog” below).
 
 #### New service integrations
+_2026-12-15: #6 and #7 (calendar, Gmail) are deprioritised — the phone assistant does them natively (see **Direction** at the top)._
+
 6. calendar integration (Google Calendar / CalDAV — "what's on my schedule today?", "add meeting tomorrow at 3pm") — _partial: reminders now write to GCal (see Done); still TODO: NL "add meeting" events + Phase 2 GCal-trigger nudges for events created outside JARVIS_
 7. email integration (Gmail API — "send confirmation email", "check inbox for X", "summarize unread emails")
 8. messaging integration (WhatsApp Business API or Matrix — "send John the file", cross-platform messaging)
@@ -273,6 +310,8 @@ Cons and risks:
 - **Transport state.** Streamable HTTP sessions live in memory, so a restart drops MCP sessions. Session restore fixed conversations, not MCP transport state.
 - **Slow work.** `/deep` and delegated jobs take minutes, and MCP clients time out. Expose job tools (`job_start` / `job_status`) instead of blocking.
 - **Maintenance.** Every tool becomes a public contract. Keep the surface small.
+
+_2026-12-15: this is now focus #1 (see **Direction** at the top). Phone hosts (Gemini, Claude app) need public HTTPS + OAuth, not only Tailscale._
 
 Recommendation: build A with three tools first (`ask`, `reminders_list`, `calendar_list`) plus the job pair. Test from Claude Code over Tailscale. Add write tools only behind a confirm step (a Telegram approval button). The read-only slice is a small change.
 
