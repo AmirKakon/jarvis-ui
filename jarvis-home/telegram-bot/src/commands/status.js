@@ -1,5 +1,6 @@
 import { Markup } from 'telegraf';
 import { run, bold, pre, editOrReply } from '../utils.js';
+import { getVersion } from './update.js';
 
 const REFRESH_BTN = Markup.inlineKeyboard([
   Markup.button.callback('🔄 Refresh', 'x:status'),
@@ -18,6 +19,8 @@ async function buildStatus() {
   lines.push(bold('System Status'));
   lines.push('');
 
+  const version = getVersion();
+  if (version) lines.push(`<b>Jarvis version:</b> ${version.sha.slice(0, 7)} (${version.branch})`);
   if (uptime.ok) lines.push(`<b>Uptime:</b> ${uptime.output.replace('up ', '')}`);
   if (load.ok) lines.push(`<b>Load:</b> ${load.output}`);
 

@@ -138,6 +138,35 @@ Every incoming message is classified before any expensive model call:
 
 ## Phases (each step = one PR, verified before the next)
 
+### Phase 0 — Deploy pipeline (prerequisite)
+
+Current state, verified in repo: `jarvis-home/setup.sh` installs shell
+aliases on the mini-PC — `jarvis-update` (`cd ~/repos/jarvis-ui && sudo git
+pull && cd jarvis-home && bash setup.sh`, pulls whatever branch is checked
+out, normally `main`) and `jarvis-deploy [branch]` (fetch + checkout branch
++ pull + setup). `setup.sh` syncs `telegram-bot/src` to
+`~/jarvis/telegram-bot/` and restarts the `jarvis-telegram-bot` systemd user
+service (step 12), so a pull + setup does deploy bot changes — but only from
+an SSH shell, with no report-back and no rollback.
+
+0.1 `/update [branch]` Telegram command: spawns a **detached** updater
+    (systemd-run / nohup) so restarting the bot does not kill the update;
+    replies immediately with current SHA → target branch.
+0.2 Updater script: record previous SHA, fetch, checkout branch (default
+    `main`), pull, run `setup.sh`, capture log to `~/jarvis/logs/update-*.log`.
+0.3 Post-restart report: on startup the bot checks for an update-result file
+    and messages the owner: old SHA → new SHA, success/failure, log tail on
+    failure. `/status` shows running bot version (git SHA).
+0.4 Rollback: `/update` failure leaves previous SHA recorded;
+    `jarvis-deploy <prev-sha>` / `/rollback` restores it and re-runs setup.
+
+Bootstrap note: Phase 0 itself is deployed once manually via `jarvis-update`
+on the mini-PC; every later phase deploys via Telegram `/update` after Amir
+merges the PR to `main`.
+
+Done when: merging a PR to `main`, then sending `/update` in Telegram,
+results in the bot restarting on the new SHA and reporting it, with no SSH.
+
 ### Phase 1 — Reliability core
 
 1.1 `jobs` table + job registry module (create/get/list/update, progress log).

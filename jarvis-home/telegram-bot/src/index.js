@@ -19,6 +19,7 @@ import {
 import { memoryCommand } from './commands/memory.js';
 import { securityCommand, securityRefresh } from './commands/security.js';
 import { cronRerun } from './commands/cron-rerun.js';
+import { updateCommand, rollbackCommand, reportPendingUpdate } from './commands/update.js';
 
 // --- Load environment from ~/jarvis/.env ---
 const ENV_PATH = (process.env.HOME || '/home/iot') + '/jarvis/.env';
@@ -93,6 +94,8 @@ const HELP_TEXT = [
   '/n8n       — n8n workflow management',
   '/download  — torrent downloads',
   '/security  — security dashboard',
+  '/update [branch] — pull latest code & restart (default main)',
+  '/rollback  — return to previous version',
   '/help      — this message',
   '',
   '<b>Memory (persistent across sessions):</b>',
@@ -122,6 +125,8 @@ bot.command('ha', haCommand);
 bot.command('n8n', n8nCommand);
 bot.command('download', downloadCommand);
 bot.command('security', securityCommand);
+bot.command('update', updateCommand);
+bot.command('rollback', rollbackCommand);
 bot.command('deep', askOpusDirect);
 bot.command('remember', memoryCommand('remember'));
 bot.command('recall', memoryCommand('recall'));
@@ -225,8 +230,12 @@ bot.launch({ dropPendingUpdates: true }).then(() => {
     { command: 'recall', description: 'Search past conversations' },
     { command: 'memory', description: 'Memory stats' },
     { command: 'new', description: 'End session & start fresh' },
+    { command: 'update', description: 'Pull latest code & restart (optional branch)' },
+    { command: 'rollback', description: 'Return to previous version' },
     { command: 'deep', description: 'Send directly to Opus (bypasses front model)' },
     { command: 'help', description: 'Show all commands' },
   ]);
   console.log(`Jarvis Telegram bot started (chat: ${CHAT_ID})`);
+  reportPendingUpdate(bot, CHAT_ID).catch((err) =>
+    console.error('Update report failed:', err.message));
 });
