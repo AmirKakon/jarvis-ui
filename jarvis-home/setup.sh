@@ -173,6 +173,12 @@ echo "  Done. Docker security allowlist: $ALLOWLIST"
 
 # --- Step 17: Finalise ---
 echo -e "${GREEN}[17/17]${NC} Finalising..."
+# Record deployed version for the bot (/status, /update reporting).
+DEPLOY_SHA="$(git -C "$SCRIPT_DIR/.." rev-parse HEAD 2>/dev/null || sudo -n git -C "$SCRIPT_DIR/.." rev-parse HEAD 2>/dev/null || echo unknown)"
+DEPLOY_BRANCH="$(git -C "$SCRIPT_DIR/.." rev-parse --abbrev-ref HEAD 2>/dev/null || sudo -n git -C "$SCRIPT_DIR/.." rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
+printf '{"sha":"%s","branch":"%s","updated_at":"%s"}\n' \
+  "$DEPLOY_SHA" "$DEPLOY_BRANCH" "$(date -Is)" > "$JARVIS_DIR/version.json"
+echo "  Version: ${DEPLOY_SHA:0:7} ($DEPLOY_BRANCH)"
 echo "  Done."
 
 # --- Shell alias ---
