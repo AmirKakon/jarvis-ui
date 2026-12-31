@@ -93,8 +93,10 @@ fi
 # --- Step 10: Telegram bot ---
 echo -e "${GREEN}[10/17]${NC} Setting up Telegram bot ($JARVIS_DIR/telegram-bot/)..."
 if command -v node &>/dev/null; then
-    mkdir -p "$JARVIS_DIR/telegram-bot"
-    cp -r "$SCRIPT_DIR/telegram-bot/src" "$JARVIS_DIR/telegram-bot/"
+    mkdir -p "$JARVIS_DIR/telegram-bot/src"
+    # Copy contents, not the directory: `cp -r src dest/` nests into
+    # dest/src/src on re-runs, silently leaving the old bot code in place.
+    cp -r "$SCRIPT_DIR/telegram-bot/src/." "$JARVIS_DIR/telegram-bot/src/"
     cp "$SCRIPT_DIR/telegram-bot/package.json" "$JARVIS_DIR/telegram-bot/"
     cd "$JARVIS_DIR/telegram-bot" && npm install --production --silent 2>/dev/null
     cd "$SCRIPT_DIR"
