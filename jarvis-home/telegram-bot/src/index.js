@@ -215,7 +215,11 @@ process.once('SIGINT', () => shutdown('SIGINT'));
 process.once('SIGTERM', () => shutdown('SIGTERM'));
 
 // --- Start ---
-bot.launch({ dropPendingUpdates: true }).then(() => {
+// NOTE: bot.launch() promise resolves only when the bot stops, so startup
+// work must NOT live in .then() — it would never run (this is why the
+// update reporter and setMyCommands silently never fired).
+bot.launch({ dropPendingUpdates: true });
+{
   bot.telegram.setMyCommands([
     { command: 'status', description: 'System health summary' },
     { command: 'docker', description: 'List / manage containers' },
@@ -237,4 +241,4 @@ bot.launch({ dropPendingUpdates: true }).then(() => {
   ]);
   console.log(`Jarvis Telegram bot started (chat: ${CHAT_ID})`);
   startUpdateReporter(bot, CHAT_ID);
-});
+}
