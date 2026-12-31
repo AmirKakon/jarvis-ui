@@ -32,10 +32,23 @@ function shortSha(sha) {
 function spawnUpdater(ref) {
   const tmpScript = `/tmp/jarvis-update-${process.pid}-${Date.now()}.sh`;
   copyFileSync(UPDATER_SRC, tmpScript);
-  const child = spawn('bash', [tmpScript, ref], {
-    detached: true,
-    stdio: 'ignore',
-    env: { ...process.env, JARVIS_DIR },
+  // Run in a transient systemd user service, NOT as a child of the bot:
+  // setup.sh restarts jarvis-telegram-bot, and systemd kills the whole
+  // service cgroup — a merely-detached child dies at that step (observed
+  // 2026-12-31: updater killed at setup step 12/17, no result written).
+  const unit = `jarvis-update-${Date.now()}`;
+  const child = spawn('systemd-run', [
+    '--user', '--collect', `--unit=${unit}`,
+    '--setenv', `JARVIS_DIR=${JARVIS_DIR}`,
+    'bash', tmpScript, ref,
+  ], { detached: true, stdio: 'ignore', env: { ...process.env, JARVIS_DIR } });
+  child.on('error', () => {
+    // Fallback if systemd-run is unavailable.
+    const fallback = spawn('bash', [tmpScript, ref], {
+      detached: true, stdio: 'ignore',
+      env: { ...process.env, JARVIS_DIR },
+    });
+    fallback.unref();
   });
   child.unref();
 }
@@ -120,4 +133,17 @@ export async function reportPendingUpdate(bot, chatId) {
   }
   await bot.telegram.sendMessage(chatId, lines.join('\n'), { parse_mode: 'HTML' })
     .catch((err) => console.error('Failed to report update result:', err.message));
+}
+
+/**
+ * Report update results both on startup and by polling: if an update fails
+ * before restarting the bot, there is no startup to trigger the report.
+ */
+export function startUpdateReporter(bot, chatId) {
+  reportPendingUpdate(bot, chatId).catch((err) =>
+    console.error('Update report failed:', err.message));
+  setInterval(() => {
+    reportPendingUpdate(bot, chatId).catch((err) =>
+      console.error('Update report failed:', err.message));
+  }, 30_000).unref();
 }

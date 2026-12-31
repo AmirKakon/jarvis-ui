@@ -19,7 +19,7 @@ import {
 import { memoryCommand } from './commands/memory.js';
 import { securityCommand, securityRefresh } from './commands/security.js';
 import { cronRerun } from './commands/cron-rerun.js';
-import { updateCommand, rollbackCommand, reportPendingUpdate } from './commands/update.js';
+import { updateCommand, rollbackCommand, startUpdateReporter } from './commands/update.js';
 
 // --- Load environment from ~/jarvis/.env ---
 const ENV_PATH = (process.env.HOME || '/home/iot') + '/jarvis/.env';
@@ -236,6 +236,5 @@ bot.launch({ dropPendingUpdates: true }).then(() => {
     { command: 'help', description: 'Show all commands' },
   ]);
   console.log(`Jarvis Telegram bot started (chat: ${CHAT_ID})`);
-  reportPendingUpdate(bot, CHAT_ID).catch((err) =>
-    console.error('Update report failed:', err.message));
+  startUpdateReporter(bot, CHAT_ID);
 });
